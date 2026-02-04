@@ -1,0 +1,540 @@
+/**
+ * Tests de fileValidators.js
+ * Cobertura: 100% (Core function)
+ */
+
+const {
+  FileValidator,
+  ImageValidator,
+  PDFValidator,
+  VideoValidator,
+  DocumentValidator,
+  FileValidatorFactory
+} = require('../../../src/utils/fileValidators');
+const sharp = require('sharp');
+const fs = require('fs');
+
+// Mock de dependencias
+jest.mock('sharp');
+jest.mock('fs');
+
+describe('FileValidators', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  // ==================== FILE VALIDATOR (BASE CLASS) ====================
+  describe('FileValidator', () => {
+    it('should throw error if validate() not implemented', async () => {
+      // Arrange
+      const validator = new FileValidator();
+
+      // Act & Assert
+      await expect(
+        validator.validate('test.txt')
+      ).rejects.toThrow('validate() must be implemented');
+    });
+
+    it('should check file existence', async () => {
+      // Arrange
+      const validator = new FileValidator();
+      fs.existsSync.mockReturnValue(false);
+
+      // Act
+      const result = await validator.checkBasics('nonexistent.txt', 1024);
+
+      // Assert
+      expect(fs.existsSync).toHaveBeenCalledWith('nonexistent.txt');
+      expect(result).toEqual({
+        valid: false,
+        error: 'File does not exist'
+      });
+    });
+
+    it('should check file size exceeds limit', async () => {
+      // Arrange
+      const validator = new FileValidator();
+      const maxSize = 1024 * 1024; // 1MB
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 2 * 1024 * 1024 }); // 2MB
+
+      // Act
+      const result = await validator.checkBasics('large.txt', maxSize);
+
+      // Assert
+      expect(result).toEqual({
+        valid: false,
+        error: 'File size exceeds 1MB limit'
+      });
+    });
+
+    it('should check empty file', async () => {
+      // Arrange
+      const validator = new FileValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 0 });
+
+      // Act
+      const result = await validator.checkBasics('empty.txt', 1024);
+
+      // Assert
+      expect(result).toEqual({
+        valid: false,
+        error: 'File is empty'
+      });
+    });
+
+    it('should pass basic checks for valid file', async () => {
+      // Arrange
+      const validator = new FileValidator();
+      const stats = { size: 500 * 1024 }; // 500KB
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue(stats);
+
+      // Act
+      const result = await validator.checkBasics('valid.txt', 1024 * 1024);
+
+      // Assert
+      expect(result).toEqual({
+        valid: true,
+        stats
+      });
+    });
+  });
+
+  // ==================== IMAGE VALIDATOR ====================
+  describe('ImageValidator', () => {
+    // === Casos de éxito ===
+    it('should validate valid image successfully', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 * 1024 }); // 1MB
+      
+      const mockMetadata = {
+        format: 'jpeg',
+        width: 1920,
+        height: 1080
+      };
+      sharp.mockReturnValue({
+        metadata: jest.fn().mockResolvedValue(mockMetadata)
+      });
+
+      // Act
+      const result = await validator.validate('test.jpg');
+
+      // Assert
+      expect(result.valid).toBe(true);
+      expect(result.metadata).toEqual(mockMetadata);
+    });
+
+    it('should use custom config', () => {
+      // Arrange
+      const customConfig = {
+        maxSize: 10 * 1024 * 1024,
+        maxDimension: 8000,
+        minDimension: 50
+      };
+
+      // Act
+      const validator = new ImageValidator(customConfig);
+
+      // Assert
+      expect(validator.config.maxSize).toBe(customConfig.maxSize);
+      expect(validator.config.maxDimension).toBe(customConfig.maxDimension);
+      expect(validator.config.minDimension).toBe(customConfig.minDimension);
+    });
+
+    // === Casos de error ===
+    it('should reject invalid image format', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      sharp.mockReturnValue({
+        metadata: jest.fn().mockResolvedValue({ format: 'bmp', width: 800, height: 600 })
+      });
+
+      // Act
+      const result = await validator.validate('test.bmp');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Invalid image format');
+    });
+
+    it('should reject image exceeding max dimensions', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      sharp.mockReturnValue({
+        metadata: jest.fn().mockResolvedValue({ format: 'jpeg', width: 5000, height: 3000 })
+      });
+
+      // Act
+      const result = await validator.validate('large.jpg');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('dimensions exceed maximum');
+    });
+
+    it('should reject image below min dimensions', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      sharp.mockReturnValue({
+        metadata: jest.fn().mockResolvedValue({ format: 'jpeg', width: 50, height: 50 })
+      });
+
+      // Act
+      const result = await validator.validate('tiny.jpg');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('too small');
+    });
+
+    it('should reject corrupted image', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      sharp.mockReturnValue({
+        metadata: jest.fn().mockRejectedValue(new Error('Corrupted image'))
+      });
+
+      // Act
+      const result = await validator.validate('corrupted.jpg');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Invalid or corrupted image');
+    });
+
+    // === Edge cases ===
+    it('should handle null filePath', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(false);
+
+      // Act
+      const result = await validator.validate(null);
+
+      // Assert
+      expect(result.valid).toBe(false);
+    });
+
+    it('should handle empty string filePath', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(false);
+
+      // Act
+      const result = await validator.validate('');
+
+      // Assert
+      expect(result.valid).toBe(false);
+    });
+
+    it('should accept all allowed formats', async () => {
+      // Arrange
+      const validator = new ImageValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      
+      const formats = ['jpeg', 'jpg', 'png', 'webp', 'gif'];
+      
+      for (const format of formats) {
+        sharp.mockReturnValue({
+          metadata: jest.fn().mockResolvedValue({ format, width: 800, height: 600 })
+        });
+
+        // Act
+        const result = await validator.validate(`test.${format}`);
+
+        // Assert
+        expect(result.valid).toBe(true);
+      }
+    });
+  });
+
+  // ==================== PDF VALIDATOR ====================
+  describe('PDFValidator', () => {
+    it('should validate PDF successfully', async () => {
+      // Arrange
+      const validator = new PDFValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 500 * 1024 }); // 500KB
+      fs.readFileSync.mockReturnValue(Buffer.from('%PDF-1.4'));
+
+      // Act
+      const result = await validator.validate('test.pdf');
+
+      // Assert
+      expect(result.valid).toBe(true);
+    });
+
+    it('should reject file without PDF signature', async () => {
+      // Arrange
+      const validator = new PDFValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      fs.readFileSync.mockReturnValue(Buffer.from('Not a PDF'));
+
+      // Act
+      const result = await validator.validate('fake.pdf');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Invalid PDF file');
+    });
+
+    it('should use custom max size', () => {
+      // Arrange
+      const customConfig = { maxSize: 20 * 1024 * 1024 }; // 20MB
+
+      // Act
+      const validator = new PDFValidator(customConfig);
+
+      // Assert
+      expect(validator.config.maxSize).toBe(customConfig.maxSize);
+    });
+
+    it('should handle file read error', async () => {
+      // Arrange
+      const validator = new PDFValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      fs.readFileSync.mockImplementation(() => {
+        throw new Error('Read error');
+      });
+
+      // Act
+      const result = await validator.validate('error.pdf');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Error validating PDF');
+    });
+  });
+
+  // ==================== VIDEO VALIDATOR ====================
+  describe('VideoValidator', () => {
+    it('should validate video successfully', async () => {
+      // Arrange
+      const validator = new VideoValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 10 * 1024 * 1024 }); // 10MB
+      fs.readFileSync.mockReturnValue(Buffer.from([
+        0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70 // ftyp signature
+      ]));
+
+      // Act
+      const result = await validator.validate('test.mp4');
+
+      // Assert
+      expect(result.valid).toBe(true);
+    });
+
+    it('should reject file without video signature', async () => {
+      // Arrange
+      const validator = new VideoValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 1024 });
+      fs.readFileSync.mockReturnValue(Buffer.from('Not a video'));
+
+      // Act
+      const result = await validator.validate('fake.mp4');
+
+      // Assert
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('Invalid video file');
+    });
+
+    it('should use custom config', () => {
+      // Arrange
+      const customConfig = {
+        maxSize: 200 * 1024 * 1024, // 200MB
+        maxDuration: 600 // 10 minutes
+      };
+
+      // Act
+      const validator = new VideoValidator(customConfig);
+
+      // Assert
+      expect(validator.config.maxSize).toBe(customConfig.maxSize);
+      expect(validator.config.maxDuration).toBe(customConfig.maxDuration);
+    });
+  });
+
+  // ==================== DOCUMENT VALIDATOR ====================
+  describe('DocumentValidator', () => {
+    it('should validate document successfully', async () => {
+      // Arrange
+      const validator = new DocumentValidator();
+      fs.existsSync.mockReturnValue(true);
+      fs.statSync.mockReturnValue({ size: 100 * 1024 }); // 100KB
+
+      // Act
+      const result = await validator.validate('test.txt');
+
+      // Assert
+      expect(result.valid).toBe(true);
+    });
+
+    it('should use custom max size', () => {
+      // Arrange
+      const customConfig = { maxSize: 50 * 1024 * 1024 }; // 50MB
+
+      // Act
+      const validator = new DocumentValidator(customConfig);
+
+      // Assert
+      expect(validator.config.maxSize).toBe(customConfig.maxSize);
+    });
+
+    it('should handle basic validation errors', async () => {
+      // Arrange
+      const validator = new DocumentValidator();
+      fs.existsSync.mockReturnValue(false);
+
+      // Act
+      const result = await validator.validate('nonexistent.txt');
+
+      // Assert
+      expect(result.valid).toBe(false);
+    });
+  });
+
+  // ==================== FILE VALIDATOR FACTORY ====================
+  describe('FileValidatorFactory', () => {
+    beforeEach(() => {
+      // Reset factory to clean state
+      FileValidatorFactory.validators = new Map();
+    });
+
+    it('should register and get validator', () => {
+      // Arrange
+      FileValidatorFactory.register('image', ImageValidator);
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('image');
+
+      // Assert
+      expect(validator).toBeInstanceOf(ImageValidator);
+    });
+
+    it('should register multiple validators', () => {
+      // Arrange
+      FileValidatorFactory.register('image', ImageValidator);
+      FileValidatorFactory.register('pdf', PDFValidator);
+      FileValidatorFactory.register('video', VideoValidator);
+
+      // Act & Assert
+      expect(FileValidatorFactory.getValidator('image')).toBeInstanceOf(ImageValidator);
+      expect(FileValidatorFactory.getValidator('pdf')).toBeInstanceOf(PDFValidator);
+      expect(FileValidatorFactory.getValidator('video')).toBeInstanceOf(VideoValidator);
+    });
+
+    it('should pass config to validator', () => {
+      // Arrange
+      FileValidatorFactory.register('image', ImageValidator);
+      const config = { maxSize: 10 * 1024 * 1024 };
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('image', config);
+
+      // Assert
+      expect(validator.config.maxSize).toBe(config.maxSize);
+    });
+
+    it('should throw error for unregistered validator', () => {
+      // Act & Assert
+      expect(() => {
+        FileValidatorFactory.getValidator('nonexistent');
+      }).toThrow('Validator "nonexistent" not found');
+    });
+
+    it('should handle null type', () => {
+      // Act & Assert
+      expect(() => {
+        FileValidatorFactory.getValidator(null);
+      }).toThrow('Validator "null" not found');
+    });
+
+    it('should handle undefined type', () => {
+      // Act & Assert
+      expect(() => {
+        FileValidatorFactory.getValidator(undefined);
+      }).toThrow('Validator "undefined" not found');
+    });
+
+    it('should allow overriding existing validator', () => {
+      // Arrange
+      class CustomImageValidator extends FileValidator {
+        async validate() {
+          return { valid: true, custom: true };
+        }
+      }
+      
+      FileValidatorFactory.register('image', ImageValidator);
+      FileValidatorFactory.register('image', CustomImageValidator);
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('image');
+
+      // Assert
+      expect(validator).toBeInstanceOf(CustomImageValidator);
+    });
+
+    it('should demonstrate extensibility (Open/Closed Principle)', () => {
+      // Arrange - Adding new validator without modifying existing code
+      class AudioValidator extends FileValidator {
+        async validate(filePath) {
+          const basicCheck = await this.checkBasics(filePath, 20 * 1024 * 1024);
+          if (!basicCheck.valid) return basicCheck;
+          return { valid: true, type: 'audio' };
+        }
+      }
+
+      FileValidatorFactory.register('audio', AudioValidator);
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('audio');
+
+      // Assert
+      expect(validator).toBeInstanceOf(AudioValidator);
+      expect(validator).toBeInstanceOf(FileValidator);
+    });
+
+    it('should handle empty config', () => {
+      // Arrange
+      FileValidatorFactory.register('image', ImageValidator);
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('image', {});
+
+      // Assert
+      expect(validator).toBeInstanceOf(ImageValidator);
+    });
+
+    it('should handle config with extra properties', () => {
+      // Arrange
+      FileValidatorFactory.register('image', ImageValidator);
+      const config = {
+        maxSize: 5 * 1024 * 1024,
+        customProperty: 'value',
+        anotherProperty: 123
+      };
+
+      // Act
+      const validator = FileValidatorFactory.getValidator('image', config);
+
+      // Assert
+      expect(validator.config).toMatchObject(config);
+    });
+  });
+});

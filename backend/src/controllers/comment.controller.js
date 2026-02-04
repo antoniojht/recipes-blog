@@ -109,10 +109,29 @@ exports.createComment = async (req, res) => {
     const { blogId } = req.params;
     const { content } = req.body;
 
+    // Validate comment length
+    if (content.length > 1000) {
+      res.status(400).json({ message: 'Comment cannot exceed 1000 characters' });
+      return;
+    }
+
     const blog = await Blog.findById(blogId);
 
     if (!blog || blog.status !== 'published') {
       res.status(404).json({ message: 'Blog not found' });
+      return;
+    }
+
+    // Check for duplicate consecutive comments (within 1 minute)
+    const recentComment = await Comment.findOne({
+      blog: blogId,
+      author: req.userId,
+      content: content.trim(),
+      createdAt: { $gte: new Date(Date.now() - 60000) }, // Last minute
+    });
+
+    if (recentComment) {
+      res.status(400).json({ message: 'Duplicate comment detected. Please wait before posting the same comment again.' });
       return;
     }
 
@@ -151,6 +170,12 @@ exports.replyToComment = async (req, res) => {
     const { blogId, commentId } = req.params;
     const { content } = req.body;
 
+    // Validate comment length
+    if (content.length > 1000) {
+      res.status(400).json({ message: 'Reply cannot exceed 1000 characters' });
+      return;
+    }
+
     const [blog, parentComment] = await Promise.all([
       Blog.findById(blogId),
       Comment.findById(commentId),
@@ -163,6 +188,19 @@ exports.replyToComment = async (req, res) => {
 
     if (!parentComment || parentComment.blog.toString() !== blogId) {
       res.status(404).json({ message: 'Comment not found' });
+      return;
+    }
+
+    // Check for duplicate consecutive replies (within 1 minute)
+    const recentReply = await Comment.findOne({
+      parent: commentId,
+      author: req.userId,
+      content: content.trim(),
+      createdAt: { $gte: new Date(Date.now() - 60000) },
+    });
+
+    if (recentReply) {
+      res.status(400).json({ message: 'Duplicate reply detected. Please wait before posting the same reply again.' });
       return;
     }
 

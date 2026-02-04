@@ -1,49 +1,22 @@
-const { User } = require('../models/User');
-const { generateTokens, verifyRefreshToken } = require('../utils/jwt');
+const authService = require('../services/auth.service');
 
 exports.register = async (req, res) => {
   try {
     const { email, username, password } = req.body;
 
-    // Check if user exists
-    const existingUser = await User.findOne({
-      $or: [{ email }, { username }],
-    });
-
-    if (existingUser) {
-      const field = existingUser.email === email ? 'email' : 'username';
-      res.status(400).json({ message: `This ${field} is already registered` });
-      return;
-    }
-
-    // Create user
-    const user = await User.create({
-      email,
-      username,
-      password,
-    });
-
-    // Generate tokens
-    const tokens = generateTokens(user._id.toString(), user.role);
-
-    // Save refresh token
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
+    const result = await authService.register(email, username, password);
 
     res.status(201).json({
       message: 'Registration successful',
-      user: {
-        id: user._id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-        profile: user.profile,
-      },
-      ...tokens,
+      user: result.user,
+      ...result.tokens,
     });
   } catch (error) {
     console.error('Register error:', error);
-    res.status(500).json({ message: 'Error creating account' });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ 
+      message: error.message || 'Error creating account' 
+    });
   }
 };
 
@@ -51,57 +24,26 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Find user with password
-    const user = await User.findOne({ email }).select('+password');
-
-    if (!user) {
-      res.status(401).json({ message: 'Invalid email or password' });
-      return;
-    }
-
-    // Check password
-    const isMatch = await user.comparePassword(password);
-
-    if (!isMatch) {
-      res.status(401).json({ message: 'Invalid email or password' });
-      return;
-    }
-
-    // Check status
-    if (user.status !== 'active') {
-      res.status(403).json({ message: 'Your account has been suspended' });
-      return;
-    }
-
-    // Generate tokens
-    const tokens = generateTokens(user._id.toString(), user.role);
-
-    // Save refresh token
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
+    const result = await authService.login(email, password);
 
     res.json({
       message: 'Login successful',
-      user: {
-        id: user._id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-        profile: user.profile,
-        stats: user.stats,
-      },
-      ...tokens,
+      user: result.user,
+      ...result.tokens,
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ message: 'Error logging in' });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ 
+      message: error.message || 'Error logging in' 
+    });
   }
 };
 
 exports.logout = async (req, res) => {
   try {
-    if (req.user) {
-      await User.findByIdAndUpdate(req.user._id, { refreshToken: null });
+    if (req.userId) {
+      await authService.logout(req.userId);
     }
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
@@ -119,28 +61,7 @@ exports.refreshToken = async (req, res) => {
       return;
     }
 
-    // Verify token
-    const decoded = verifyRefreshToken(token);
-
-    // Find user with matching refresh token
-    const user = await User.findById(decoded.userId).select('+refreshToken');
-
-    if (!user || user.refreshToken !== token) {
-      res.status(401).json({ message: 'Invalid refresh token' });
-      return;
-    }
-
-    if (user.status !== 'active') {
-      res.status(403).json({ message: 'Account is not active' });
-      return;
-    }
-
-    // Generate new tokens
-    const tokens = generateTokens(user._id.toString(), user.role);
-
-    // Update refresh token
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
+    const tokens = await authService.refreshAccessToken(token);
 
     res.json({
       message: 'Token refreshed',
@@ -148,34 +69,23 @@ exports.refreshToken = async (req, res) => {
     });
   } catch (error) {
     console.error('Refresh token error:', error);
-    res.status(401).json({ message: 'Invalid or expired refresh token' });
+    const statusCode = error.statusCode || 401;
+    res.status(statusCode).json({ 
+      message: error.message || 'Invalid or expired refresh token' 
+    });
   }
 };
 
 exports.getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.userId);
+    const user = await authService.getUserProfile(req.userId);
 
-    if (!user) {
-      res.status(404).json({ message: 'User not found' });
-      return;
-    }
-
-    res.json({
-      user: {
-        id: user._id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-        profile: user.profile,
-        stats: user.stats,
-        status: user.status,
-        emailVerified: user.emailVerified,
-        createdAt: user.createdAt,
-      },
-    });
+    res.json({ user });
   } catch (error) {
     console.error('Get me error:', error);
-    res.status(500).json({ message: 'Error fetching user data' });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ 
+      message: error.message || 'Error fetching user data' 
+    });
   }
 };
