@@ -14,11 +14,9 @@ Mongo Express UI: `http://localhost:8081` (admin / admin123)
 
 ### Backend (`cd backend`)
 ```bash
-npm run dev       # Start with nodemon + ts-node (port 5000)
-npm run build     # Compile TypeScript to dist/
-npm run start     # Run compiled production build
+npm run dev       # Start with nodemon (port 5000)
+npm run start     # Run in production (node src/app.js)
 npm run seed      # Populate DB with admin/demo users and categories
-npm run lint      # ESLint
 ```
 
 ### Frontend (`cd frontend`)
@@ -40,14 +38,14 @@ npm run lint      # Next.js ESLint
 ### Monorepo layout
 Two independent Node packages sharing a single `docker-compose.yml` for the database. No shared packages or workspace hoisting — install dependencies inside each folder independently.
 
-### Backend — Express + Mongoose
-- **Entry point**: `backend/src/app.ts` — wires middleware (helmet, CORS, rate-limit, body-parser) and mounts all route groups under `/api/*`.
+### Backend — Express + Mongoose (plain JavaScript, CommonJS)
+- **Entry point**: `backend/src/app.js` — wires middleware (helmet, CORS, rate-limit, body-parser) and mounts all route groups under `/api/*`.
 - **Route → Controller pattern**: each domain has a matching pair in `routes/` and `controllers/`. Routes handle path definitions and call the relevant middleware (auth, validation); controllers contain the business logic.
-- **Auth middleware** (`middleware/auth.middleware.ts`): `authenticate` (JWT required), `optionalAuth` (attaches user if token present, continues either way), `requireAdmin` (role check). Tokens carry `{ userId, role }`.
+- **Auth middleware** (`middleware/auth.middleware.js`): `authenticate` (JWT required), `optionalAuth` (attaches user if token present, continues either way), `requireAdmin` (role check). Tokens carry `{ userId, role }`.
 - **JWT flow**: access token (15 min) + refresh token (7 d, stored in DB on the User document). The refresh endpoint issues a new pair; the client-side axios interceptor handles automatic refresh on 401.
-- **Notification side-effects**: `services/notification.service.ts` is called by controllers after user actions (like, comment, follow, blog status change). Any new feature that triggers notifications should call through this service.
-- **Validation**: `express-validator` middleware applied per-route in the route files; the `validate` middleware from `middleware/validator.middleware.ts` collects and returns errors.
-- **Image uploads**: Multer + Cloudinary. Cloudinary config is in `config/cloudinary.ts`; env vars (`CLOUDINARY_*`) must be populated for uploads to work.
+- **Notification side-effects**: `services/notification.service.js` is called by controllers after user actions (like, comment, follow, blog status change). Any new feature that triggers notifications should call through this service.
+- **Validation**: `express-validator` middleware applied per-route in the route files; the `validate` middleware from `middleware/validator.middleware.js` collects and returns errors.
+- **Image uploads**: Multer + Cloudinary. Cloudinary config is in `config/cloudinary.js`; env vars (`CLOUDINARY_*`) must be populated for uploads to work.
 
 ### Frontend — Next.js 14 App Router
 - **Route groups shape the layout tree**:
