@@ -37,18 +37,7 @@ const nextConfig = {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=()',
           },
-          {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline'",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: https://res.cloudinary.com",
-              "font-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
-              "connect-src 'self' http://localhost:5000 https://fonts.googleapis.com",
-              "frame-ancestors 'none'",
-            ].join('; '),
-          },
+          // CSP is now set in middleware.ts with nonce support
         ],
       },
     ];

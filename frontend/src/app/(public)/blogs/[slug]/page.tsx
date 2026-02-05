@@ -75,6 +75,13 @@ export default function BlogDetailPage() {
   const { user, isAuthenticated } = useAuth();
   const [blog, setBlog] = useState<Blog | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [nonce, setNonce] = useState<string>('');
+
+  useEffect(() => {
+    // Read nonce from HTML data attribute for CSP
+    const nonceValue = document.documentElement.dataset.nonce || '';
+    setNonce(nonceValue);
+  }, []);
 
   useEffect(() => {
     if (!params.slug) return;
@@ -159,6 +166,7 @@ export default function BlogDetailPage() {
     <article className="pb-16">
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(buildRecipeJsonLd(blog)).replace(/</g, '\\u003c'),
         }}

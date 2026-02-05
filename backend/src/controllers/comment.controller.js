@@ -10,7 +10,7 @@ exports.getComments = async (req, res) => {
   try {
     const { blogId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
     const skip = (page - 1) * limit;
 
     // Get top-level comments
@@ -77,7 +77,7 @@ exports.getReplies = async (req, res) => {
   try {
     const { commentId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const skip = (page - 1) * limit;
 
     const [replies, total] = await Promise.all([

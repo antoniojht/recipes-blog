@@ -25,9 +25,8 @@ exports.register = async (req, res) => {
   } catch (error) {
     console.error('Register error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({
-      message: error.message || 'Error creating account'
-    });
+    const message = error.statusCode ? error.message : 'Error creating account';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -47,9 +46,8 @@ exports.login = async (req, res) => {
   } catch (error) {
     console.error('Login error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({
-      message: error.message || 'Error logging in'
-    });
+    const message = error.statusCode ? error.message : 'Error logging in';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -87,9 +85,8 @@ exports.refreshToken = async (req, res) => {
   } catch (error) {
     console.error('Refresh token error:', error);
     const statusCode = error.statusCode || 401;
-    res.status(statusCode).json({
-      message: error.message || 'Invalid or expired refresh token'
-    });
+    const message = error.statusCode ? error.message : 'Invalid or expired refresh token';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -101,8 +98,7 @@ exports.getMe = async (req, res) => {
   } catch (error) {
     console.error('Get me error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({
-      message: error.message || 'Error fetching user data'
-    });
+    const message = error.statusCode ? error.message : 'Error fetching user data';
+    res.status(statusCode).json({ message });
   }
 };

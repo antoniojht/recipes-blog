@@ -5,7 +5,7 @@ const { Follow } = require('../models/Follow');
 exports.getBlogs = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const { category, tag, search, difficulty, sort } = req.query;
 
     const filters = { category, tag, search, difficulty };
@@ -29,9 +29,8 @@ exports.getBlogBySlug = async (req, res) => {
   } catch (error) {
     console.error('Get blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error fetching blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error fetching blog';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -46,9 +45,8 @@ exports.createBlog = async (req, res) => {
   } catch (error) {
     console.error('Create blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error creating blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error creating blog';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -66,9 +64,8 @@ exports.updateBlog = async (req, res) => {
   } catch (error) {
     console.error('Update blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error updating blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error updating blog';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -83,9 +80,8 @@ exports.deleteBlog = async (req, res) => {
   } catch (error) {
     console.error('Delete blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error deleting blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error deleting blog';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -102,9 +98,8 @@ exports.likeBlog = async (req, res) => {
   } catch (error) {
     console.error('Like blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error liking blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error liking blog';
+    res.status(statusCode).json({ message });
   }
 };
 
@@ -121,16 +116,15 @@ exports.favoriteBlog = async (req, res) => {
   } catch (error) {
     console.error('Favorite blog error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error favoriting blog' 
-    });
+    const message = error.statusCode ? error.message : 'Error favoriting blog';
+    res.status(statusCode).json({ message });
   }
 };
 
 exports.getFeed = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const skip = (page - 1) * limit;
 
     // Get users the current user follows
@@ -182,7 +176,7 @@ exports.getFeed = async (req, res) => {
 exports.getMyBlogs = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const skip = (page - 1) * limit;
     const status = req.query.status;
 
@@ -219,7 +213,7 @@ exports.getMyBlogs = async (req, res) => {
 exports.getFavorites = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const skip = (page - 1) * limit;
 
     const [favorites, total] = await Promise.all([

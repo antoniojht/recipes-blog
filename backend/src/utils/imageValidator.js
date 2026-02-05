@@ -94,6 +94,20 @@ const validateImage = async (filePath) => {
   }
 };
 
+// In-memory store for upload tracking (Map of userId -> {count, resetAt})
+// In production, this should be replaced with Redis or database storage
+const uploadTracking = new Map();
+
+// Cleanup expired entries every hour
+setInterval(() => {
+  const now = Date.now();
+  for (const [userId, data] of uploadTracking.entries()) {
+    if (now > data.resetAt) {
+      uploadTracking.delete(userId);
+    }
+  }
+}, 60 * 60 * 1000);
+
 /**
  * Checks if user has exceeded upload quota
  * @param {string} userId - User ID
@@ -101,16 +115,37 @@ const validateImage = async (filePath) => {
  * @returns {Promise<Object>} Quota check result
  */
 const checkUploadQuota = async (userId, fileSize) => {
-  // This is a placeholder for future implementation
-  // You would typically track this in a database
   const MAX_UPLOADS_PER_DAY = 50;
-  const MAX_STORAGE_PER_USER = 100 * 1024 * 1024; // 100MB
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-  // TODO: Implement actual quota checking with database
-  // For now, just return true
+  const now = Date.now();
+  let userData = uploadTracking.get(userId);
+
+  // Initialize or reset if expired
+  if (!userData || now > userData.resetAt) {
+    userData = {
+      count: 0,
+      resetAt: now + ONE_DAY_MS,
+    };
+    uploadTracking.set(userId, userData);
+  }
+
+  // Check quota
+  if (userData.count >= MAX_UPLOADS_PER_DAY) {
+    return {
+      allowed: false,
+      remaining: 0,
+      resetAt: new Date(userData.resetAt),
+    };
+  }
+
+  // Increment count
+  userData.count++;
+  uploadTracking.set(userId, userData);
+
   return {
     allowed: true,
-    remaining: MAX_UPLOADS_PER_DAY,
+    remaining: MAX_UPLOADS_PER_DAY - userData.count,
   };
 };
 

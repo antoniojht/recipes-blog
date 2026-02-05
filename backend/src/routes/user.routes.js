@@ -40,6 +40,26 @@ router.put(
       .trim()
       .isLength({ max: 100 })
       .withMessage('Location cannot exceed 100 characters'),
+    body('avatar')
+      .optional()
+      .isURL({ protocols: ['http', 'https'] })
+      .withMessage('Avatar must be a valid URL'),
+    body('socialLinks.website')
+      .optional()
+      .isURL({ protocols: ['http', 'https'] })
+      .withMessage('Website must be a valid URL'),
+    body('socialLinks.twitter')
+      .optional()
+      .isURL({ protocols: ['http', 'https'] })
+      .withMessage('Twitter must be a valid URL'),
+    body('socialLinks.instagram')
+      .optional()
+      .isURL({ protocols: ['http', 'https'] })
+      .withMessage('Instagram must be a valid URL'),
+    body('socialLinks.youtube')
+      .optional()
+      .isURL({ protocols: ['http', 'https'] })
+      .withMessage('YouTube must be a valid URL'),
   ]),
   updateProfile
 );

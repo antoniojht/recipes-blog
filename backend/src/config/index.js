@@ -2,6 +2,11 @@ const dotenv = require('dotenv');
 
 dotenv.config();
 
+// Warn if NODE_ENV is not set
+if (!process.env.NODE_ENV) {
+  console.warn('⚠️  NODE_ENV not defined, defaulting to development mode');
+}
+
 const config = {
   port: parseInt(process.env.PORT || '5000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',

@@ -59,10 +59,9 @@ exports.updateProfile = async (req, res) => {
     if (avatar !== undefined) user.profile.avatar = avatar;
     if (location !== undefined) user.profile.location = location;
     if (socialLinks !== undefined) {
-      user.profile.socialLinks = {
-        ...user.profile.socialLinks,
-        ...socialLinks,
-      };
+      // Whitelist social links fields to prevent arbitrary field injection
+      const { website, twitter, instagram, youtube } = socialLinks;
+      user.profile.socialLinks = { website, twitter, instagram, youtube };
     }
 
     await user.save();
@@ -165,7 +164,7 @@ exports.getFollowers = async (req, res) => {
   try {
     const { userId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
     const skip = (page - 1) * limit;
 
     const [followers, total] = await Promise.all([
@@ -196,7 +195,7 @@ exports.getFollowing = async (req, res) => {
   try {
     const { userId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
     const skip = (page - 1) * limit;
 
     const [following, total] = await Promise.all([
@@ -227,7 +226,7 @@ exports.getUserBlogs = async (req, res) => {
   try {
     const { userId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
     const skip = (page - 1) * limit;
 
     // Only show published blogs for other users

@@ -13,7 +13,8 @@ const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decoded = verifyAccessToken(token);
 
-    const user = await User.findById(decoded.userId).lean();
+    const user = await User.findById(decoded.userId)
+      .select('username email role profile stats status');
 
     if (!user) {
       res.status(401).json({ message: 'User not found' });
@@ -40,7 +41,8 @@ const optionalAuth = async (req, res, next) => {
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       const decoded = verifyAccessToken(token);
-      const user = await User.findById(decoded.userId).lean();
+      const user = await User.findById(decoded.userId)
+        .select('username email role profile stats status');
 
       if (user && user.status === 'active') {
         req.user = user;
