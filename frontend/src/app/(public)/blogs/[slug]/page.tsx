@@ -8,17 +8,10 @@ import DOMPurify from 'dompurify';
 import {
   ClockIcon,
   UserGroupIcon,
-  HeartIcon,
-  BookmarkIcon,
-  ShareIcon,
-  PrinterIcon,
   FlagIcon,
 } from '@heroicons/react/24/outline';
-import {
-  HeartIcon as HeartSolidIcon,
-  BookmarkIcon as BookmarkSolidIcon,
-} from '@heroicons/react/24/solid';
-import { Avatar, Button, LoadingPage } from '@/components/ui';
+import { Avatar, LoadingPage } from '@/components/ui';
+import { BlogActions } from '@/components/blog';
 import { CommentSection } from '@/components/comment';
 import { FollowButton } from '@/components/user';
 import { blogApi } from '@/lib/api';
@@ -29,7 +22,6 @@ import {
   formatTime,
   getDifficultyLabel,
   getDifficultyColor,
-  formatNumber,
 } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -107,26 +99,6 @@ export default function BlogDetailPage() {
     } catch (error) {
       toast.error('Error al guardar favorito');
     }
-  };
-
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: blog?.title,
-          url: window.location.href,
-        });
-      } catch {
-        // User cancelled
-      }
-    } else {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.success('Enlace copiado al portapapeles');
-    }
-  };
-
-  const handlePrint = () => {
-    window.print();
   };
 
   if (isLoading) {
@@ -228,41 +200,13 @@ export default function BlogDetailPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleLike}
-              className="flex items-center gap-1 px-3 py-2 rounded-lg hover:bg-gray-100"
-            >
-              {blog.hasLiked ? (
-                <HeartSolidIcon className="h-5 w-5 text-red-500" />
-              ) : (
-                <HeartIcon className="h-5 w-5 text-gray-600" />
-              )}
-              <span className="text-sm">{formatNumber(blog.stats.likes)}</span>
-            </button>
-            <button
-              onClick={handleFavorite}
-              className="flex items-center gap-1 px-3 py-2 rounded-lg hover:bg-gray-100"
-            >
-              {blog.hasFavorited ? (
-                <BookmarkSolidIcon className="h-5 w-5 text-primary-600" />
-              ) : (
-                <BookmarkIcon className="h-5 w-5 text-gray-600" />
-              )}
-            </button>
-            <button
-              onClick={handleShare}
-              className="p-2 rounded-lg hover:bg-gray-100"
-            >
-              <ShareIcon className="h-5 w-5 text-gray-600" />
-            </button>
-            <button
-              onClick={handlePrint}
-              className="p-2 rounded-lg hover:bg-gray-100"
-            >
-              <PrinterIcon className="h-5 w-5 text-gray-600" />
-            </button>
-          </div>
+          <BlogActions
+            hasLiked={blog.hasLiked || false}
+            hasFavorited={blog.hasFavorited || false}
+            likesCount={blog.stats.likes}
+            onLike={handleLike}
+            onFavorite={handleFavorite}
+          />
         </div>
 
         {/* Recipe Info */}
