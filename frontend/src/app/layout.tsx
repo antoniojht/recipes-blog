@@ -6,9 +6,25 @@ import { Toaster } from 'react-hot-toast';
 
 const inter = Inter({ subsets: ['latin'] });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'miKitchen - Blog de Cocina',
   description: 'Descubre y comparte las mejores recetas de cocina',
+  openGraph: {
+    type: 'website',
+    locale: 'es_ES',
+    siteName: 'miKitchen',
+    title: 'miKitchen - Blog de Cocina',
+    description: 'Descubre y comparte las mejores recetas de cocina',
+    url: SITE_URL,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'miKitchen - Blog de Cocina',
+    description: 'Descubre y comparte las mejores recetas de cocina',
+  },
 };
 
 export default function RootLayout({

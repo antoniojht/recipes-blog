@@ -25,6 +25,50 @@ import {
 } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
+function minutesToISO8601Duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `PT${m}M`;
+  if (m === 0) return `PT${h}H`;
+  return `PT${h}H${m}M`;
+}
+
+function buildRecipeJsonLd(blog: Blog) {
+  const totalMinutes = (blog.recipe?.prepTime || 0) + (blog.recipe?.cookTime || 0);
+
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Recipe',
+    name: blog.title,
+    description: blog.excerpt,
+    author: {
+      '@type': 'Person',
+      name: blog.author.profile?.displayName || blog.author.username,
+    },
+    datePublished: blog.publishedAt || blog.createdAt,
+  };
+
+  if (blog.featuredImage) jsonLd.image = [blog.featuredImage];
+  if (blog.recipe?.prepTime) jsonLd.prepTime = minutesToISO8601Duration(blog.recipe.prepTime);
+  if (blog.recipe?.cookTime) jsonLd.cookTime = minutesToISO8601Duration(blog.recipe.cookTime);
+  if (totalMinutes > 0) jsonLd.totalTime = minutesToISO8601Duration(totalMinutes);
+  if (blog.recipe?.servings) jsonLd.recipeYield = `${blog.recipe.servings} porciones`;
+  if (blog.recipe?.ingredients?.length) {
+    jsonLd.recipeIngredient = blog.recipe.ingredients.map(
+      (i) => `${i.amount} ${i.unit} ${i.name}`
+    );
+  }
+  if (blog.recipe?.instructions?.length) {
+    jsonLd.recipeInstructions = blog.recipe.instructions.map((inst) => ({
+      '@type': 'HowToStep',
+      position: inst.step,
+      text: inst.content,
+    }));
+  }
+
+  return jsonLd;
+}
+
 export default function BlogDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -113,6 +157,12 @@ export default function BlogDetailPage() {
 
   return (
     <article className="pb-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(buildRecipeJsonLd(blog)).replace(/</g, '\\u003c'),
+        }}
+      />
       {/* Hero */}
       <div className="relative h-[400px] md:h-[500px] bg-gray-100">
         {blog.featuredImage ? (
