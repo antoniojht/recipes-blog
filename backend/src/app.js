@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const { config } = require('./config');
 const { connectDatabase } = require('./config/database');
@@ -21,6 +22,9 @@ app.use(cors({
   origin: config.frontendUrl,
   credentials: true,
 }));
+
+// Cookie parsing
+app.use(cookieParser());
 
 // Rate limiting
 const limiter = rateLimit({

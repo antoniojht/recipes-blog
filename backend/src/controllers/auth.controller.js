@@ -1,4 +1,13 @@
 const authService = require('../services/auth.service');
+const { config } = require('../config');
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: config.nodeEnv === 'production',
+  sameSite: 'lax',
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60, // 7 days in seconds
+};
 
 exports.register = async (req, res) => {
   try {
@@ -6,16 +15,18 @@ exports.register = async (req, res) => {
 
     const result = await authService.register(email, username, password);
 
+    res.cookie('refreshToken', result.tokens.refreshToken, cookieOptions);
+
     res.status(201).json({
       message: 'Registration successful',
       user: result.user,
-      ...result.tokens,
+      accessToken: result.tokens.accessToken,
     });
   } catch (error) {
     console.error('Register error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error creating account' 
+    res.status(statusCode).json({
+      message: error.message || 'Error creating account'
     });
   }
 };
@@ -26,16 +37,18 @@ exports.login = async (req, res) => {
 
     const result = await authService.login(email, password);
 
+    res.cookie('refreshToken', result.tokens.refreshToken, cookieOptions);
+
     res.json({
       message: 'Login successful',
       user: result.user,
-      ...result.tokens,
+      accessToken: result.tokens.accessToken,
     });
   } catch (error) {
     console.error('Login error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error logging in' 
+    res.status(statusCode).json({
+      message: error.message || 'Error logging in'
     });
   }
 };
@@ -45,6 +58,7 @@ exports.logout = async (req, res) => {
     if (req.userId) {
       await authService.logout(req.userId);
     }
+    res.clearCookie('refreshToken', { ...cookieOptions, maxAge: 0 });
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
     console.error('Logout error:', error);
@@ -54,7 +68,8 @@ exports.logout = async (req, res) => {
 
 exports.refreshToken = async (req, res) => {
   try {
-    const { refreshToken: token } = req.body;
+    // Accept refresh token from HttpOnly cookie first, fall back to body for migration
+    const token = req.cookies?.refreshToken || req.body?.refreshToken;
 
     if (!token) {
       res.status(400).json({ message: 'Refresh token required' });
@@ -63,15 +78,17 @@ exports.refreshToken = async (req, res) => {
 
     const tokens = await authService.refreshAccessToken(token);
 
+    res.cookie('refreshToken', tokens.refreshToken, cookieOptions);
+
     res.json({
       message: 'Token refreshed',
-      ...tokens,
+      accessToken: tokens.accessToken,
     });
   } catch (error) {
     console.error('Refresh token error:', error);
     const statusCode = error.statusCode || 401;
-    res.status(statusCode).json({ 
-      message: error.message || 'Invalid or expired refresh token' 
+    res.status(statusCode).json({
+      message: error.message || 'Invalid or expired refresh token'
     });
   }
 };
@@ -84,8 +101,8 @@ exports.getMe = async (req, res) => {
   } catch (error) {
     console.error('Get me error:', error);
     const statusCode = error.statusCode || 500;
-    res.status(statusCode).json({ 
-      message: error.message || 'Error fetching user data' 
+    res.status(statusCode).json({
+      message: error.message || 'Error fetching user data'
     });
   }
 };

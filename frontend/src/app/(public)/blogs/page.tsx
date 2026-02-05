@@ -26,23 +26,28 @@ export default function BlogsPage() {
   const page = parseInt(searchParams.get('page') || '1');
 
   useEffect(() => {
-    fetchCategories();
+    const controller = new AbortController();
+    fetchCategories(controller.signal);
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    fetchBlogs();
+    const controller = new AbortController();
+    fetchBlogs(controller.signal);
+    return () => controller.abort();
   }, [searchParams]);
 
-  const fetchCategories = async () => {
+  const fetchCategories = async (signal: AbortSignal) => {
     try {
-      const response = await categoryApi.getCategories();
+      const response = await categoryApi.getCategories(signal);
       setCategories(response.data.categories);
     } catch (error) {
+      if (error instanceof Error && error.name === 'CancelError') return;
       console.error('Error fetching categories:', error);
     }
   };
 
-  const fetchBlogs = async () => {
+  const fetchBlogs = async (signal: AbortSignal) => {
     setIsLoading(true);
     try {
       const params: Record<string, string | number> = { page };
@@ -57,10 +62,11 @@ export default function BlogsPage() {
       if (difficultyValue) params.difficulty = difficultyValue;
       if (sortValue) params.sort = sortValue;
 
-      const response = await blogApi.getBlogs(params);
+      const response = await blogApi.getBlogs({ ...params, signal });
       setBlogs(response.data.blogs);
       setPagination(response.data.pagination);
     } catch (error) {
+      if (error instanceof Error && error.name === 'CancelError') return;
       console.error('Error fetching blogs:', error);
     } finally {
       setIsLoading(false);

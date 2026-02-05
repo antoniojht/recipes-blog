@@ -62,13 +62,7 @@ router.post(
 
 router.post('/logout', authenticate, logout);
 
-router.post(
-  '/refresh',
-  validate([
-    body('refreshToken').notEmpty().withMessage('Refresh token is required'),
-  ]),
-  refreshToken
-);
+router.post('/refresh', refreshToken);
 
 router.get('/me', authenticate, getMe);
 

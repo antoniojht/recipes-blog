@@ -7,44 +7,27 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true,
 });
 
-// Token management
+// Access token lives in memory only — never persisted to localStorage
 let accessToken: string | null = null;
-let refreshToken: string | null = null;
 
-export const setTokens = (access: string, refresh: string) => {
-  accessToken = access;
-  refreshToken = refresh;
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('accessToken', access);
-    localStorage.setItem('refreshToken', refresh);
-  }
+export const setAccessToken = (token: string) => {
+  accessToken = token;
 };
 
-export const getTokens = () => {
-  if (typeof window !== 'undefined') {
-    accessToken = localStorage.getItem('accessToken');
-    refreshToken = localStorage.getItem('refreshToken');
-  }
-  return { accessToken, refreshToken };
-};
+export const getAccessToken = () => accessToken;
 
-export const clearTokens = () => {
+export const clearAccessToken = () => {
   accessToken = null;
-  refreshToken = null;
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-  }
 };
 
 // Request interceptor to add auth header
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const { accessToken: token } = getTokens();
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (accessToken && config.headers) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
     }
     return config;
   },
@@ -60,29 +43,26 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
 
-      const { refreshToken: refresh } = getTokens();
+      try {
+        // refreshToken is sent automatically via HttpOnly cookie
+        const response = await axios.post(`${API_URL}/auth/refresh`, undefined, {
+          withCredentials: true,
+        });
 
-      if (refresh) {
-        try {
-          const response = await axios.post(`${API_URL}/auth/refresh`, {
-            refreshToken: refresh,
-          });
+        const { accessToken: newAccess } = response.data;
+        setAccessToken(newAccess);
 
-          const { accessToken: newAccess, refreshToken: newRefresh } = response.data;
-          setTokens(newAccess, newRefresh);
-
-          if (originalRequest.headers) {
-            originalRequest.headers.Authorization = `Bearer ${newAccess}`;
-          }
-
-          return api(originalRequest);
-        } catch (refreshError) {
-          clearTokens();
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login';
-          }
-          return Promise.reject(refreshError);
+        if (originalRequest.headers) {
+          originalRequest.headers.Authorization = `Bearer ${newAccess}`;
         }
+
+        return api(originalRequest);
+      } catch (refreshError) {
+        clearAccessToken();
+        if (typeof window !== 'undefined') {
+          window.location.href = '/login';
+        }
+        return Promise.reject(refreshError);
       }
     }
 
@@ -97,7 +77,7 @@ export const authApi = {
   login: (data: { email: string; password: string }) =>
     api.post('/auth/login', data),
   logout: () => api.post('/auth/logout'),
-  refresh: (token: string) => api.post('/auth/refresh', { refreshToken: token }),
+  refresh: () => api.post('/auth/refresh'),
   getMe: () => api.get('/auth/me'),
 };
 
@@ -118,7 +98,7 @@ export const userApi = {
 // Blog API
 export const blogApi = {
   getBlogs: (params?: Record<string, unknown>) => api.get('/blogs', { params }),
-  getBlogBySlug: (slug: string) => api.get(`/blogs/slug/${slug}`),
+  getBlogBySlug: (slug: string, signal?: AbortSignal) => api.get(`/blogs/slug/${slug}`, { signal }),
   getFeed: (page = 1) => api.get('/blogs/feed', { params: { page } }),
   getMyBlogs: (params?: Record<string, unknown>) => api.get('/blogs/my', { params }),
   getFavorites: (page = 1) => api.get('/blogs/favorites', { params: { page } }),
@@ -131,8 +111,8 @@ export const blogApi = {
 
 // Comment API
 export const commentApi = {
-  getComments: (blogId: string, page = 1) =>
-    api.get(`/comments/blog/${blogId}`, { params: { page } }),
+  getComments: (blogId: string, page = 1, signal?: AbortSignal) =>
+    api.get(`/comments/blog/${blogId}`, { params: { page }, signal }),
   getReplies: (commentId: string, page = 1) =>
     api.get(`/comments/${commentId}/replies`, { params: { page } }),
   createComment: (blogId: string, content: string) =>
@@ -155,7 +135,7 @@ export const notificationApi = {
 
 // Category API
 export const categoryApi = {
-  getCategories: () => api.get('/categories'),
+  getCategories: (signal?: AbortSignal) => api.get('/categories', { signal }),
   getCategoryBySlug: (slug: string) => api.get(`/categories/${slug}`),
 };
 

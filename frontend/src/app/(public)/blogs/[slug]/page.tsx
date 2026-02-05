@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import DOMPurify from 'dompurify';
 import {
   ClockIcon,
   UserGroupIcon,
@@ -40,16 +41,18 @@ export default function BlogDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (params.slug) {
-      fetchBlog(params.slug as string);
-    }
+    if (!params.slug) return;
+    const controller = new AbortController();
+    fetchBlog(params.slug as string, controller.signal);
+    return () => controller.abort();
   }, [params.slug]);
 
-  const fetchBlog = async (slug: string) => {
+  const fetchBlog = async (slug: string, signal: AbortSignal) => {
     try {
-      const response = await blogApi.getBlogBySlug(slug);
+      const response = await blogApi.getBlogBySlug(slug, signal);
       setBlog(response.data.blog);
     } catch (error) {
+      if (error instanceof Error && error.name === 'CancelError') return;
       console.error('Error fetching blog:', error);
       router.push('/404');
     } finally {
@@ -145,6 +148,7 @@ export default function BlogDetailPage() {
             src={blog.featuredImage}
             alt={blog.title}
             fill
+            sizes="100vw"
             className="object-cover"
             priority
           />
@@ -356,7 +360,7 @@ export default function BlogDetailPage() {
             {blog.content && (
               <div
                 className="prose max-w-none"
-                dangerouslySetInnerHTML={{ __html: blog.content }}
+                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(blog.content) }}
               />
             )}
 

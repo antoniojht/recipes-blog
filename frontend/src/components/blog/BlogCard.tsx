@@ -26,7 +26,7 @@ interface BlogCardProps {
   showAuthor?: boolean;
 }
 
-export function BlogCard({ blog, onLike, showAuthor = true }: BlogCardProps) {
+export const BlogCard = React.memo(function BlogCard({ blog, onLike, showAuthor = true }: BlogCardProps) {
   const totalTime = (blog.recipe?.prepTime || 0) + (blog.recipe?.cookTime || 0);
 
   return (
@@ -38,6 +38,7 @@ export function BlogCard({ blog, onLike, showAuthor = true }: BlogCardProps) {
               src={blog.featuredImage}
               alt={blog.title}
               fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover"
             />
           ) : (
@@ -139,4 +140,4 @@ export function BlogCard({ blog, onLike, showAuthor = true }: BlogCardProps) {
       </div>
     </article>
   );
-}
+});

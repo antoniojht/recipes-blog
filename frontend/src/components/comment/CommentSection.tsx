@@ -25,14 +25,17 @@ export function CommentSection({ blogId }: CommentSectionProps) {
   const router = useRouter();
 
   useEffect(() => {
-    fetchComments();
+    const controller = new AbortController();
+    fetchComments(controller.signal);
+    return () => controller.abort();
   }, [blogId]);
 
-  const fetchComments = async () => {
+  const fetchComments = async (signal: AbortSignal) => {
     try {
-      const response = await commentApi.getComments(blogId);
+      const response = await commentApi.getComments(blogId, 1, signal);
       setComments(response.data.comments);
     } catch (error) {
+      if (error instanceof Error && error.name === 'CancelError') return;
       console.error('Error fetching comments:', error);
     } finally {
       setIsLoading(false);
