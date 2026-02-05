@@ -11,8 +11,8 @@ const config = {
   },
 
   jwt: {
-    accessSecret: process.env.JWT_ACCESS_SECRET || 'access-secret',
-    refreshSecret: process.env.JWT_REFRESH_SECRET || 'refresh-secret',
+    accessSecret: process.env.JWT_ACCESS_SECRET,
+    refreshSecret: process.env.JWT_REFRESH_SECRET,
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
@@ -32,5 +32,9 @@ const config = {
 
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
 };
+
+if (!config.jwt.accessSecret || !config.jwt.refreshSecret) {
+  throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be set in environment variables');
+}
 
 exports.config = config;

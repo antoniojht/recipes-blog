@@ -135,7 +135,7 @@ describe('Integration: Auth Flow', () => {
         })
         .expect(400);
 
-      expect(response.body.message).toContain('email');
+      expect(response.body.message).toContain('already in use');
     });
 
     it('should reject invalid credentials', async () => {

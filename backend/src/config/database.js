@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const { config } = require('./index');
 
+mongoose.set('strictQuery', true);
+mongoose.set('sanitizeFilter', true);
+
 const connectDatabase = async () => {
   try {
     await mongoose.connect(config.mongodb.uri, {

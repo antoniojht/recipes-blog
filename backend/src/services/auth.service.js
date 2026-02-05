@@ -16,10 +16,9 @@ class AuthService {
     const existingUser = await userRepository.findByEmailOrUsername(email, username);
 
     if (existingUser) {
-      const field = existingUser.email === email ? 'email' : 'username';
       throw {
         statusCode: 400,
-        message: `This ${field} is already registered`,
+        message: 'Email or username is already in use',
       };
     }
 

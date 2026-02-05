@@ -46,7 +46,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         payload,
         'test-access-secret',
-        { expiresIn: '15m' }
+        { algorithm: 'HS256', expiresIn: '15m' }
       );
       expect(result).toBe(mockToken);
     });
@@ -64,7 +64,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         {},
         'test-access-secret',
-        { expiresIn: '15m' }
+        { algorithm: 'HS256', expiresIn: '15m' }
       );
       expect(result).toBe(mockToken);
     });
@@ -80,7 +80,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         null,
         'test-access-secret',
-        { expiresIn: '15m' }
+        { algorithm: 'HS256', expiresIn: '15m' }
       );
     });
 
@@ -101,7 +101,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         payload,
         'test-access-secret',
-        { expiresIn: '15m' }
+        { algorithm: 'HS256', expiresIn: '15m' }
       );
     });
   });
@@ -122,7 +122,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         payload,
         'test-refresh-secret',
-        { expiresIn: '7d' }
+        { algorithm: 'HS256', expiresIn: '7d' }
       );
       expect(result).toBe(mockToken);
     });
@@ -139,7 +139,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         {},
         'test-refresh-secret',
-        { expiresIn: '7d' }
+        { algorithm: 'HS256', expiresIn: '7d' }
       );
     });
 
@@ -154,7 +154,7 @@ describe('JWT Utils', () => {
       expect(jwt.sign).toHaveBeenCalledWith(
         undefined,
         'test-refresh-secret',
-        { expiresIn: '7d' }
+        { algorithm: 'HS256', expiresIn: '7d' }
       );
     });
   });
@@ -172,7 +172,7 @@ describe('JWT Utils', () => {
       const result = verifyAccessToken(token);
 
       // Assert
-      expect(jwt.verify).toHaveBeenCalledWith(token, 'test-access-secret');
+      expect(jwt.verify).toHaveBeenCalledWith(token, 'test-access-secret', { algorithms: ['HS256'] });
       expect(result).toEqual(mockDecoded);
     });
 
@@ -246,7 +246,7 @@ describe('JWT Utils', () => {
       const result = verifyRefreshToken(token);
 
       // Assert
-      expect(jwt.verify).toHaveBeenCalledWith(token, 'test-refresh-secret');
+      expect(jwt.verify).toHaveBeenCalledWith(token, 'test-refresh-secret', { algorithms: ['HS256'] });
       expect(result).toEqual(mockDecoded);
     });
 
@@ -310,13 +310,13 @@ describe('JWT Utils', () => {
         1,
         { userId, role },
         'test-access-secret',
-        { expiresIn: '15m' }
+        { algorithm: 'HS256', expiresIn: '15m' }
       );
       expect(jwt.sign).toHaveBeenNthCalledWith(
         2,
         { userId, role },
         'test-refresh-secret',
-        { expiresIn: '7d' }
+        { algorithm: 'HS256', expiresIn: '7d' }
       );
       expect(result).toEqual({
         accessToken: mockAccessToken,

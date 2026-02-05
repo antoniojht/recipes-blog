@@ -96,7 +96,7 @@ describe('AuthService', () => {
         authService.register(validEmail, validUsername, validPassword)
       ).rejects.toEqual({
         statusCode: 400,
-        message: 'This email is already registered'
+        message: 'Email or username is already in use'
       });
       expect(userRepository.create).not.toHaveBeenCalled();
     });
@@ -114,7 +114,7 @@ describe('AuthService', () => {
         authService.register(validEmail, validUsername, validPassword)
       ).rejects.toEqual({
         statusCode: 400,
-        message: 'This username is already registered'
+        message: 'Email or username is already in use'
       });
     });
 
