@@ -7,8 +7,12 @@ const {
   getUnreadCount,
 } = require('../controllers/notification.controller');
 const { authenticate } = require('../middleware/auth.middleware');
+const containerMiddleware = require('../infrastructure/http/middleware/container.middleware');
 
 const router = Router();
+
+// Apply container middleware to all routes
+router.use(containerMiddleware);
 
 // All routes require authentication
 router.use(authenticate);

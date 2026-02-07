@@ -7,9 +7,20 @@ if (!process.env.NODE_ENV) {
   console.warn('⚠️  NODE_ENV not defined, defaulting to development mode');
 }
 
+// Validate critical environment variables
+const nodeEnv = process.env.NODE_ENV || 'development';
+if (nodeEnv !== 'test') {
+  if (!process.env.JWT_ACCESS_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET is required. Please set it in .env file.');
+  }
+  if (!process.env.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_REFRESH_SECRET is required. Please set it in .env file.');
+  }
+}
+
 const config = {
   port: parseInt(process.env.PORT || '5000', 10),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
 
   mongodb: {
     uri: process.env.MONGODB_URI || 'mongodb://localhost:27017/mikitchen',

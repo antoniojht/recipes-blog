@@ -44,7 +44,7 @@ const createTestComment = (userId, blogId, overrides = {}) => {
 const generateTestToken = (userId, expiresIn = '1h') => {
   return jwt.sign(
     { userId },
-    process.env.JWT_SECRET || 'test-secret',
+    process.env.JWT_ACCESS_SECRET || 'test-secret',
     { expiresIn }
   );
 };

@@ -18,8 +18,10 @@ const categories = [
 
 async function seed() {
   try {
-    await mongoose.connect(config.mongodb.uri);
-    console.log('Connected to MongoDB');
+    await mongoose.connect(config.mongodb.uri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+    console.log('✅ Connected to MongoDB');
 
     // Create admin user
     const adminExists = await User.findOne({ email: 'admin@mikitchen.com' });
@@ -67,10 +69,13 @@ async function seed() {
     }
     console.log('Categories seeded');
 
-    console.log('Seed completed successfully!');
+    console.log('✅ Seed completed successfully!');
     process.exit(0);
   } catch (error) {
-    console.error('Seed error:', error);
+    console.error('❌ Seed error:', error.message);
+    if (error.name === 'MongooseServerSelectionError') {
+      console.error('💡 Make sure MongoDB is running: docker-compose up -d');
+    }
     process.exit(1);
   }
 }

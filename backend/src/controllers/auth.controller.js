@@ -1,4 +1,10 @@
-const authService = require('../services/auth.service');
+/**
+ * Auth Controller (Hexagonal Architecture)
+ *
+ * Thin HTTP adapter for authentication operations.
+ * Delegates to use cases from DI container.
+ */
+
 const { config } = require('../config');
 
 const cookieOptions = {
@@ -9,96 +15,161 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60, // 7 days in seconds
 };
 
-exports.register = async (req, res) => {
+/**
+ * Register new user
+ * POST /api/auth/register
+ */
+exports.register = async (req, res, next) => {
   try {
-    const { email, username, password } = req.body;
+    const registerUserUseCase = req.container.resolve('registerUserUseCase');
 
-    const result = await authService.register(email, username, password);
+    const result = await registerUserUseCase.execute({
+      email: req.body.email,
+      username: req.body.username,
+      password: req.body.password,
+    });
 
-    res.cookie('refreshToken', result.tokens.refreshToken, cookieOptions);
+    // Set HttpOnly cookie for refresh token
+    res.cookie('refreshToken', result.refreshToken, cookieOptions);
 
     res.status(201).json({
       message: 'Registration successful',
       user: result.user,
-      accessToken: result.tokens.accessToken,
+      accessToken: result.accessToken,
     });
   } catch (error) {
-    console.error('Register error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error creating account';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.login = async (req, res) => {
+/**
+ * Login user
+ * POST /api/auth/login
+ */
+exports.login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const loginUserUseCase = req.container.resolve('loginUserUseCase');
 
-    const result = await authService.login(email, password);
+    const result = await loginUserUseCase.execute({
+      email: req.body.email,
+      password: req.body.password,
+    });
 
-    res.cookie('refreshToken', result.tokens.refreshToken, cookieOptions);
+    // Set HttpOnly cookie for refresh token
+    res.cookie('refreshToken', result.refreshToken, cookieOptions);
 
     res.json({
       message: 'Login successful',
       user: result.user,
-      accessToken: result.tokens.accessToken,
+      accessToken: result.accessToken,
     });
   } catch (error) {
-    console.error('Login error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error logging in';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.logout = async (req, res) => {
+/**
+ * Logout user
+ * POST /api/auth/logout
+ */
+exports.logout = async (req, res, next) => {
   try {
     if (req.userId) {
-      await authService.logout(req.userId);
+      const logoutUserUseCase = req.container.resolve('logoutUserUseCase');
+      await logoutUserUseCase.execute({ userId: req.userId });
     }
+
+    // Clear refresh token cookie
     res.clearCookie('refreshToken', { ...cookieOptions, maxAge: 0 });
+
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
-    console.error('Logout error:', error);
-    res.status(500).json({ message: 'Error logging out' });
+    next(error);
   }
 };
 
-exports.refreshToken = async (req, res) => {
+/**
+ * Refresh access token
+ * POST /api/auth/refresh
+ */
+exports.refreshToken = async (req, res, next) => {
   try {
     // Accept refresh token from HttpOnly cookie first, fall back to body for migration
     const token = req.cookies?.refreshToken || req.body?.refreshToken;
 
     if (!token) {
-      res.status(400).json({ message: 'Refresh token required' });
-      return;
+      return res.status(400).json({ message: 'Refresh token required' });
     }
 
-    const tokens = await authService.refreshAccessToken(token);
+    const refreshTokenUseCase = req.container.resolve('refreshTokenUseCase');
 
-    res.cookie('refreshToken', tokens.refreshToken, cookieOptions);
+    const result = await refreshTokenUseCase.execute({
+      refreshToken: token,
+    });
+
+    // Set new HttpOnly cookie for refresh token
+    res.cookie('refreshToken', result.refreshToken, cookieOptions);
 
     res.json({
       message: 'Token refreshed',
-      accessToken: tokens.accessToken,
+      accessToken: result.accessToken,
     });
   } catch (error) {
-    console.error('Refresh token error:', error);
-    const statusCode = error.statusCode || 401;
-    const message = error.statusCode ? error.message : 'Invalid or expired refresh token';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.getMe = async (req, res) => {
+/**
+ * Get current user profile
+ * GET /api/auth/me
+ */
+exports.getMe = async (req, res, next) => {
   try {
-    const user = await authService.getUserProfile(req.userId);
+    const getCurrentUserUseCase = req.container.resolve('getCurrentUserUseCase');
+
+    const user = await getCurrentUserUseCase.execute({
+      userId: req.userId,
+    });
 
     res.json({ user });
   } catch (error) {
-    console.error('Get me error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error fetching user data';
-    res.status(statusCode).json({ message });
+    next(error);
+  }
+};
+
+/**
+ * Forgot password - Request password reset
+ * POST /api/auth/forgot-password
+ */
+exports.forgotPassword = async (req, res, next) => {
+  try {
+    const forgotPasswordUseCase = req.container.resolve('forgotPasswordUseCase');
+
+    const result = await forgotPasswordUseCase.execute({
+      email: req.body.email,
+    });
+
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Reset password - Set new password with token
+ * POST /api/auth/reset-password
+ */
+exports.resetPassword = async (req, res, next) => {
+  try {
+    const resetPasswordUseCase = req.container.resolve('resetPasswordUseCase');
+
+    const result = await resetPasswordUseCase.execute({
+      token: req.body.token,
+      newPassword: req.body.newPassword,
+    });
+
+    res.json(result);
+  } catch (error) {
+    next(error);
   }
 };

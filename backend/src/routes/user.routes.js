@@ -11,8 +11,12 @@ const {
 } = require('../controllers/user.controller');
 const { authenticate, optionalAuth } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validator.middleware');
+const containerMiddleware = require('../infrastructure/http/middleware/container.middleware');
 
 const router = Router();
+
+// Apply container middleware to all routes
+router.use(containerMiddleware);
 
 // Public routes
 router.get('/:username', optionalAuth, getProfile);

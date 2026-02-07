@@ -16,6 +16,7 @@ const {
 } = require('../controllers/admin.controller');
 const { authenticate, requireAdmin } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validator.middleware');
+const containerMiddleware = require('../infrastructure/http/middleware/container.middleware');
 
 const router = Router();
 
@@ -50,6 +51,7 @@ router.get('/dashboard', getDashboard);
 router.get('/users', getUsers);
 router.put(
   '/users/:id/status',
+  containerMiddleware,
   validate([
     body('status')
       .isIn(['active', 'banned', 'suspended'])

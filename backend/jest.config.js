@@ -26,9 +26,6 @@ module.exports = {
     '!src/models/**',           // Modelos Mongoose (coverage via integration tests)
     '!src/utils/fileValidators.js',  // Requiere sharp, no core
     '!src/utils/imageValidator.js',  // Requiere sharp, no core
-    '!src/services/notification.service.js',  // Sin tests aún
-    '!src/services/blog.service.js',  // Parcialmente testeado
-    '!src/repositories/blog.repository.js',  // Parcialmente testeado
     '!src/controllers/!(auth).controller.js'  // Solo auth.controller tiene tests
   ],
   

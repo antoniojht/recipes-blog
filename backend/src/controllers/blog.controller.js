@@ -1,252 +1,247 @@
-const blogService = require('../services/blog.service');
-const { Blog } = require('../models/Blog');
-const { Follow } = require('../models/Follow');
+/**
+ * Blog Controller (Hexagonal Architecture)
+ *
+ * Thin HTTP adapter that delegates to use cases.
+ * Responsibilities:
+ * - Parse HTTP requests
+ * - Resolve use cases from DI container
+ * - Execute use cases
+ * - Format HTTP responses
+ * - Handle errors (delegated to error handler middleware)
+ *
+ * NO business logic here - all in use cases and domain.
+ */
 
-exports.getBlogs = async (req, res) => {
+/**
+ * Get list of blogs (paginated, with filters)
+ * GET /api/blogs
+ */
+exports.getBlogs = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
-    const { category, tag, search, difficulty, sort } = req.query;
+    const getBlogsListUseCase = req.container.resolve('getBlogsListUseCase');
 
-    const filters = { category, tag, search, difficulty };
-    const result = await blogService.getBlogs(filters, page, limit, sort || 'recent');
+    const result = await getBlogsListUseCase.execute({
+      status: req.query.status || 'published',
+      authorId: req.query.author,
+      category: req.query.category,
+      search: req.query.search,
+      tags: req.query.tag ? [req.query.tag] : undefined,
+      page: req.query.page,
+      limit: req.query.limit,
+      sort: req.query.sort === 'recent' ? 'createdAt' : req.query.sort,
+      order: req.query.order || 'desc',
+    });
 
     res.json(result);
   } catch (error) {
-    console.error('Get blogs error:', error);
-    res.status(500).json({ message: 'Error fetching blogs' });
+    next(error);
   }
 };
 
-exports.getBlogBySlug = async (req, res) => {
+/**
+ * Get single blog by slug
+ * GET /api/blogs/:slug
+ */
+exports.getBlogBySlug = async (req, res, next) => {
   try {
-    const { slug } = req.params;
-    const userId = req.userId || null;
+    const getBlogBySlugUseCase = req.container.resolve('getBlogBySlugUseCase');
 
-    const blog = await blogService.getBlogBySlug(slug, userId);
+    const blog = await getBlogBySlugUseCase.execute({
+      slug: req.params.slug,
+      userId: req.userId || null,
+      userRole: req.user?.role || null,
+    });
 
     res.json({ blog });
   } catch (error) {
-    console.error('Get blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error fetching blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.createBlog = async (req, res) => {
+/**
+ * Create new blog (draft status)
+ * POST /api/blogs
+ */
+exports.createBlog = async (req, res, next) => {
   try {
-    const blog = await blogService.createBlog(req.userId, req.body);
+    const createBlogUseCase = req.container.resolve('createBlogUseCase');
+
+    const blog = await createBlogUseCase.execute({
+      userId: req.userId,
+      title: req.body.title,
+      content: req.body.content,
+      excerpt: req.body.excerpt,
+      featuredImage: req.body.featuredImage,
+      category: req.body.category,
+      tags: req.body.tags,
+      recipe: req.body.recipe,
+    });
 
     res.status(201).json({
       message: 'Blog created',
       blog,
     });
   } catch (error) {
-    console.error('Create blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error creating blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.updateBlog = async (req, res) => {
+/**
+ * Update existing blog
+ * PUT /api/blogs/:id
+ */
+exports.updateBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const isAdmin = req.user?.role === 'admin';
+    const updateBlogUseCase = req.container.resolve('updateBlogUseCase');
 
-    const blog = await blogService.updateBlog(id, req.userId, req.body, isAdmin);
+    const blog = await updateBlogUseCase.execute({
+      blogId: req.params.id,
+      userId: req.userId,
+      userRole: req.user?.role || 'user',
+      data: {
+        title: req.body.title,
+        content: req.body.content,
+        excerpt: req.body.excerpt,
+        featuredImage: req.body.featuredImage,
+        category: req.body.category,
+        tags: req.body.tags,
+        recipe: req.body.recipe,
+      },
+    });
 
     res.json({
       message: 'Blog updated',
       blog,
     });
   } catch (error) {
-    console.error('Update blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error updating blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.deleteBlog = async (req, res) => {
+/**
+ * Delete blog
+ * DELETE /api/blogs/:id
+ */
+exports.deleteBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const isAdmin = req.user?.role === 'admin';
+    const deleteBlogUseCase = req.container.resolve('deleteBlogUseCase');
 
-    await blogService.deleteBlog(id, req.userId, isAdmin);
+    await deleteBlogUseCase.execute({
+      blogId: req.params.id,
+      userId: req.userId,
+      userRole: req.user?.role || 'user',
+    });
 
     res.json({ message: 'Blog deleted' });
   } catch (error) {
-    console.error('Delete blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error deleting blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.likeBlog = async (req, res) => {
+/**
+ * Like/unlike blog
+ * POST /api/blogs/:id/like
+ */
+exports.likeBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const toggleBlogLikeUseCase = req.container.resolve('toggleBlogLikeUseCase');
 
-    const result = await blogService.toggleLike(id, req.userId);
+    const result = await toggleBlogLikeUseCase.execute({
+      blogId: req.params.id,
+      userId: req.userId,
+    });
 
     res.json({
       message: result.liked ? 'Blog liked' : 'Blog unliked',
       liked: result.liked,
     });
   } catch (error) {
-    console.error('Like blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error liking blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.favoriteBlog = async (req, res) => {
+/**
+ * Favorite/unfavorite blog
+ * POST /api/blogs/:id/favorite
+ */
+exports.favoriteBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const toggleBlogFavoriteUseCase = req.container.resolve('toggleBlogFavoriteUseCase');
 
-    const result = await blogService.toggleFavorite(id, req.userId);
+    const result = await toggleBlogFavoriteUseCase.execute({
+      blogId: req.params.id,
+      userId: req.userId,
+    });
 
     res.json({
-      message: result.favorited ? 'Added to favorites' : 'Removed from favorites',
+      message: result.favorited ? 'Blog added to favorites' : 'Blog removed from favorites',
       favorited: result.favorited,
     });
   } catch (error) {
-    console.error('Favorite blog error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Error favoriting blog';
-    res.status(statusCode).json({ message });
+    next(error);
   }
 };
 
-exports.getFeed = async (req, res) => {
+/**
+ * Get user's own blogs
+ * GET /api/blogs/my
+ *
+ * NOTE: Using new architecture
+ */
+exports.getMyBlogs = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
-    const skip = (page - 1) * limit;
+    const getBlogsListUseCase = req.container.resolve('getBlogsListUseCase');
 
-    // Get users the current user follows
-    const following = await Follow.find({ follower: req.userId }).select(
-      'following'
-    );
-    const followingIds = following.map((f) => f.following);
-
-    if (followingIds.length === 0) {
-      res.json({
-        blogs: [],
-        pagination: { page, limit, total: 0, pages: 0 },
-      });
-      return;
-    }
-
-    const [blogs, total] = await Promise.all([
-      Blog.find({
-        author: { $in: followingIds },
-        status: 'published',
-      })
-        .populate('author', 'username profile.displayName profile.avatar')
-        .populate('category', 'name slug')
-        .select('title slug excerpt featuredImage recipe.prepTime recipe.cookTime recipe.difficulty stats tags publishedAt')
-        .sort({ publishedAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Blog.countDocuments({
-        author: { $in: followingIds },
-        status: 'published',
-      }),
-    ]);
-
-    res.json({
-      blogs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getBlogsListUseCase.execute({
+      authorId: req.userId,
+      page: req.query.page,
+      limit: req.query.limit,
+      sort: 'createdAt',
+      order: 'desc',
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get feed error:', error);
-    res.status(500).json({ message: 'Error fetching feed' });
+    next(error);
   }
 };
 
-exports.getMyBlogs = async (req, res) => {
+/**
+ * Get user's favorite blogs
+ * GET /api/blogs/favorites
+ */
+exports.getFavorites = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
-    const skip = (page - 1) * limit;
-    const status = req.query.status;
+    const getFavoritesUseCase = req.container.resolve('getFavoritesUseCase');
 
-    const query = { author: req.userId };
-    if (status) {
-      query.status = status;
-    }
-
-    const [blogs, total] = await Promise.all([
-      Blog.find(query)
-        .populate('category', 'name slug')
-        .select('title slug excerpt featuredImage status stats createdAt publishedAt')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Blog.countDocuments(query),
-    ]);
-
-    res.json({
-      blogs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getFavoritesUseCase.execute({
+      userId: req.userId,
+      page: parseInt(req.query.page) || 1,
+      limit: parseInt(req.query.limit) || 10,
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get my blogs error:', error);
-    res.status(500).json({ message: 'Error fetching blogs' });
+    next(error);
   }
 };
 
-exports.getFavorites = async (req, res) => {
+/**
+ * Get blogs from followed users
+ * GET /api/blogs/feed
+ */
+exports.getFeed = async (req, res, next) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
-    const skip = (page - 1) * limit;
+    const getFeedUseCase = req.container.resolve('getFeedUseCase');
 
-    const [favorites, total] = await Promise.all([
-      Favorite.find({ user: req.userId })
-        .populate({
-          path: 'blog',
-          populate: [
-            { path: 'author', select: 'username profile.displayName profile.avatar' },
-            { path: 'category', select: 'name slug' },
-          ],
-          select: 'title slug excerpt featuredImage stats publishedAt',
-        })
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Favorite.countDocuments({ user: req.userId }),
-    ]);
-
-    const blogs = favorites
-      .map((f) => f.blog)
-      .filter((blog) => blog && blog.status === 'published');
-
-    res.json({
-      blogs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getFeedUseCase.execute({
+      userId: req.userId,
+      page: parseInt(req.query.page) || 1,
+      limit: parseInt(req.query.limit) || 10,
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get favorites error:', error);
-    res.status(500).json({ message: 'Error fetching favorites' });
+    next(error);
   }
 };

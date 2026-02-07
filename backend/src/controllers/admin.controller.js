@@ -3,11 +3,6 @@ const { Blog } = require('../models/Blog');
 const { Comment } = require('../models/Comment');
 const { Report } = require('../models/Report');
 const { Category } = require('../models/Category');
-const {
-  notifyBlogApproved,
-  notifyBlogRejected,
-  notifyFollowersNewBlog,
-} = require('../services/notification.service');
 
 exports.getDashboard = async (req, res) => {
   try {
@@ -100,34 +95,55 @@ exports.getUsers = async (req, res) => {
   }
 };
 
-exports.updateUserStatus = async (req, res) => {
+/**
+ * Update user status
+ * PUT /api/admin/users/:id/status
+ */
+exports.updateUserStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
 
     if (!['active', 'banned', 'suspended'].includes(status)) {
-      res.status(400).json({ message: 'Invalid status' });
-      return;
+      return res.status(400).json({ message: 'Invalid status' });
     }
 
+    // Use BanUserUseCase for banning
+    if (status === 'banned') {
+      try {
+        const banUserUseCase = req.container.resolve('banUserUseCase');
+
+        const result = await banUserUseCase.execute({
+          userId: id,
+          adminId: req.userId,
+          adminRole: req.user?.role || 'user',
+          reason: req.body.reason || 'Violated community guidelines',
+        });
+
+        return res.json(result);
+      } catch (error) {
+        return next(error);
+      }
+    }
+
+    // For other statuses, use legacy implementation for now
+    const { User } = require('../models/User');
     const user = await User.findById(id);
 
     if (!user) {
-      res.status(404).json({ message: 'User not found' });
-      return;
+      return res.status(404).json({ message: 'User not found' });
     }
 
-    // Prevent banning admins
+    // Prevent suspending admins
     if (user.role === 'admin' && status !== 'active') {
-      res.status(400).json({ message: 'Cannot ban admin users' });
-      return;
+      return res.status(400).json({ message: 'Cannot suspend admin users' });
     }
 
     user.status = status;
     await user.save();
 
     res.json({
-      message: `User ${status === 'banned' ? 'banned' : status === 'suspended' ? 'suspended' : 'activated'}`,
+      message: `User ${status === 'suspended' ? 'suspended' : 'activated'}`,
       user: {
         id: user._id,
         username: user.username,
@@ -135,8 +151,7 @@ exports.updateUserStatus = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Update user status error:', error);
-    res.status(500).json({ message: 'Error updating user status' });
+    next(error);
   }
 };
 
@@ -203,88 +218,54 @@ exports.getPendingBlogs = async (req, res) => {
   }
 };
 
-exports.approveBlog = async (req, res) => {
+/**
+ * Approve blog
+ * POST /api/admin/blogs/:id/approve
+ */
+exports.approveBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const approveBlogUseCase = req.container.resolve('approveBlogUseCase');
 
-    const blog = await Blog.findById(id);
+    const result = await approveBlogUseCase.execute({
+      blogId: req.params.id,
+      adminId: req.userId,
+      adminRole: req.user?.role || 'user',
+    });
 
-    if (!blog) {
-      res.status(404).json({ message: 'Blog not found' });
-      return;
-    }
-
-    if (blog.status !== 'pending') {
-      res.status(400).json({ message: 'Blog is not pending approval' });
-      return;
-    }
-
-    blog.status = 'published';
-    blog.publishedAt = new Date();
-    await blog.save();
-
-    // Update category blog count
-    if (blog.category) {
+    // Update category blog count (legacy, will be moved to use case in future)
+    const { Blog } = require('../models/Blog');
+    const { Category } = require('../models/Category');
+    const blog = await Blog.findById(req.params.id);
+    if (blog && blog.category) {
       await Category.findByIdAndUpdate(blog.category, {
         $inc: { blogsCount: 1 },
       });
     }
 
-    // Notify author
-    await notifyBlogApproved(id, blog.author.toString());
-
-    // Notify followers
-    await notifyFollowersNewBlog(blog.author.toString(), id);
-
-    res.json({
-      message: 'Blog approved and published',
-      blog: {
-        id: blog._id,
-        title: blog.title,
-        status: blog.status,
-      },
-    });
+    res.json(result);
   } catch (error) {
-    console.error('Approve blog error:', error);
-    res.status(500).json({ message: 'Error approving blog' });
+    next(error);
   }
 };
 
-exports.rejectBlog = async (req, res) => {
+/**
+ * Reject blog
+ * POST /api/admin/blogs/:id/reject
+ */
+exports.rejectBlog = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { reason } = req.body;
+    const rejectBlogUseCase = req.container.resolve('rejectBlogUseCase');
 
-    const blog = await Blog.findById(id);
-
-    if (!blog) {
-      res.status(404).json({ message: 'Blog not found' });
-      return;
-    }
-
-    if (blog.status !== 'pending') {
-      res.status(400).json({ message: 'Blog is not pending approval' });
-      return;
-    }
-
-    blog.status = 'rejected';
-    blog.rejectionReason = reason || 'Does not meet community guidelines';
-    await blog.save();
-
-    // Notify author
-    await notifyBlogRejected(id, blog.author.toString());
-
-    res.json({
-      message: 'Blog rejected',
-      blog: {
-        id: blog._id,
-        title: blog.title,
-        status: blog.status,
-      },
+    const result = await rejectBlogUseCase.execute({
+      blogId: req.params.id,
+      adminId: req.userId,
+      adminRole: req.user?.role || 'user',
+      reason: req.body.reason || 'Does not meet community guidelines',
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Reject blog error:', error);
-    res.status(500).json({ message: 'Error rejecting blog' });
+    next(error);
   }
 };
 

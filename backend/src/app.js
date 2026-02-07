@@ -6,6 +6,14 @@ const rateLimit = require('express-rate-limit');
 const { config } = require('./config');
 const { connectDatabase } = require('./config/database');
 
+// Initialize DI container and event handlers
+const container = require('./di/container');
+const { setupEventHandlers } = require('./di/bindings');
+
+// Import enhanced error handler and container middleware
+const errorHandler = require('./infrastructure/http/middleware/errorHandler.middleware');
+const containerMiddleware = require('./infrastructure/http/middleware/container.middleware');
+
 const authRoutes = require('./routes/auth.routes');
 const userRoutes = require('./routes/user.routes');
 const blogRoutes = require('./routes/blog.routes');
@@ -38,6 +46,9 @@ app.use('/api/', limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Inject DI container into requests
+app.use(containerMiddleware);
+
 // Health check
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -57,18 +68,17 @@ app.use((_req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
 
-// Error handler — los 4 parámetros son obligatorios para que Express lo reconozca como error handler
-app.use((err, _req, res, _next) => {
-  console.error('Error:', err);
-  res.status(500).json({
-    message: config.nodeEnv === 'development' ? err.message : 'Internal server error',
-  });
-});
+// Enhanced error handler (supports hexagonal architecture error classes)
+app.use(errorHandler);
 
 // Start server
 let server;
 const startServer = async () => {
   await connectDatabase();
+
+  // Setup event handlers after database connection
+  setupEventHandlers();
+  console.log('DI container initialized');
 
   server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port} in ${config.nodeEnv} mode`);

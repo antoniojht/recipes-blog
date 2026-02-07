@@ -10,8 +10,12 @@ const {
 } = require('../controllers/comment.controller');
 const { authenticate, optionalAuth } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validator.middleware');
+const { containerMiddleware } = require('../middleware/container.middleware');
 
 const router = Router();
+
+// Apply container middleware to all routes
+router.use(containerMiddleware);
 
 // Get comments for a blog
 router.get('/blog/:blogId', optionalAuth, getComments);

@@ -1,261 +1,177 @@
-const { User } = require('../models/User');
-const { Blog } = require('../models/Blog');
-const { Follow } = require('../models/Follow');
-const { notifyNewFollower } = require('../services/notification.service');
+/**
+ * User Controller (Hexagonal Architecture)
+ *
+ * Thin HTTP adapter for user operations.
+ * Partially migrated - Follow operations will be in Phase 4 (Engagement Context).
+ */
 
-exports.getProfile = async (req, res) => {
+/**
+ * Get user profile by username
+ * GET /api/users/:username
+ */
+exports.getProfile = async (req, res, next) => {
   try {
-    const { username } = req.params;
+    const getUserProfileUseCase = req.container.resolve('getUserProfileUseCase');
 
-    const user = await User.findOne({ username, status: 'active' }).select(
-      'username profile stats createdAt'
-    );
+    const user = await getUserProfileUseCase.execute({
+      username: req.params.username,
+    });
 
-    if (!user) {
-      res.status(404).json({ message: 'User not found' });
-      return;
-    }
-
-    // Check if current user is following
+    // Check if current user is following (legacy for now, will be in Phase 4)
     let isFollowing = false;
     if (req.userId) {
+      const { Follow } = require('../models/Follow');
       const follow = await Follow.findOne({
         follower: req.userId,
-        following: user._id,
+        following: user.id,
       });
       isFollowing = !!follow;
     }
 
     res.json({
       user: {
-        id: user._id,
-        username: user.username,
-        profile: user.profile,
-        stats: user.stats,
-        createdAt: user.createdAt,
+        ...user,
         isFollowing,
       },
     });
   } catch (error) {
-    console.error('Get profile error:', error);
-    res.status(500).json({ message: 'Error fetching profile' });
+    next(error);
   }
 };
 
-exports.updateProfile = async (req, res) => {
+/**
+ * Update current user's profile
+ * PUT /api/users/profile
+ */
+exports.updateProfile = async (req, res, next) => {
   try {
-    const { displayName, bio, avatar, location, socialLinks } = req.body;
+    const updateProfileUseCase = req.container.resolve('updateProfileUseCase');
 
-    const user = await User.findById(req.userId);
-
-    if (!user) {
-      res.status(404).json({ message: 'User not found' });
-      return;
-    }
-
-    // Update profile fields
-    if (displayName !== undefined) user.profile.displayName = displayName;
-    if (bio !== undefined) user.profile.bio = bio;
-    if (avatar !== undefined) user.profile.avatar = avatar;
-    if (location !== undefined) user.profile.location = location;
-    if (socialLinks !== undefined) {
-      // Whitelist social links fields to prevent arbitrary field injection
-      const { website, twitter, instagram, youtube } = socialLinks;
-      user.profile.socialLinks = { website, twitter, instagram, youtube };
-    }
-
-    await user.save();
+    const user = await updateProfileUseCase.execute({
+      userId: req.userId,
+      data: {
+        displayName: req.body.displayName,
+        bio: req.body.bio,
+        avatar: req.body.avatar,
+        location: req.body.location,
+        socialLinks: req.body.socialLinks,
+      },
+    });
 
     res.json({
       message: 'Profile updated',
-      user: {
-        id: user._id,
-        username: user.username,
-        profile: user.profile,
-      },
+      user,
     });
   } catch (error) {
-    console.error('Update profile error:', error);
-    res.status(500).json({ message: 'Error updating profile' });
+    next(error);
   }
 };
 
-exports.followUser = async (req, res) => {
+/**
+ * Follow user
+ * POST /api/users/:userId/follow
+ */
+exports.followUser = async (req, res, next) => {
   try {
-    const { userId } = req.params;
+    const followUserUseCase = req.container.resolve('followUserUseCase');
 
-    if (userId === req.userId) {
-      res.status(400).json({ message: 'You cannot follow yourself' });
-      return;
-    }
-
-    const userToFollow = await User.findById(userId);
-
-    if (!userToFollow || userToFollow.status !== 'active') {
-      res.status(404).json({ message: 'User not found' });
-      return;
-    }
-
-    // Check if already following
-    const existingFollow = await Follow.findOne({
-      follower: req.userId,
-      following: userId,
+    const result = await followUserUseCase.execute({
+      followerId: req.userId,
+      followedId: req.params.userId,
     });
 
-    if (existingFollow) {
-      res.status(400).json({ message: 'Already following this user' });
-      return;
-    }
-
-    // Create follow relationship
-    await Follow.create({
-      follower: req.userId,
-      following: userId,
-    });
-
-    // Update stats
-    await User.findByIdAndUpdate(req.userId, {
-      $inc: { 'stats.followingCount': 1 },
-    });
-    await User.findByIdAndUpdate(userId, {
-      $inc: { 'stats.followersCount': 1 },
-    });
-
-    // Send notification
-    await notifyNewFollower(req.userId, userId);
-
-    res.json({ message: 'Now following user' });
+    res.json(result);
   } catch (error) {
-    console.error('Follow user error:', error);
-    res.status(500).json({ message: 'Error following user' });
+    next(error);
   }
 };
 
-exports.unfollowUser = async (req, res) => {
+/**
+ * Unfollow user
+ * DELETE /api/users/:userId/follow
+ */
+exports.unfollowUser = async (req, res, next) => {
   try {
-    const { userId } = req.params;
+    const unfollowUserUseCase = req.container.resolve('unfollowUserUseCase');
 
-    const follow = await Follow.findOneAndDelete({
-      follower: req.userId,
-      following: userId,
+    const result = await unfollowUserUseCase.execute({
+      followerId: req.userId,
+      followedId: req.params.userId,
     });
 
-    if (!follow) {
-      res.status(400).json({ message: 'Not following this user' });
-      return;
-    }
-
-    // Update stats
-    await User.findByIdAndUpdate(req.userId, {
-      $inc: { 'stats.followingCount': -1 },
-    });
-    await User.findByIdAndUpdate(userId, {
-      $inc: { 'stats.followersCount': -1 },
-    });
-
-    res.json({ message: 'Unfollowed user' });
+    res.json(result);
   } catch (error) {
-    console.error('Unfollow user error:', error);
-    res.status(500).json({ message: 'Error unfollowing user' });
+    next(error);
   }
 };
 
-exports.getFollowers = async (req, res) => {
+/**
+ * Get user's followers
+ * GET /api/users/:userId/followers
+ */
+exports.getFollowers = async (req, res, next) => {
   try {
+    const getFollowersUseCase = req.container.resolve('getFollowersUseCase');
+
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
-    const skip = (page - 1) * limit;
-
-    const [followers, total] = await Promise.all([
-      Follow.find({ following: userId })
-        .populate('follower', 'username profile.displayName profile.avatar')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Follow.countDocuments({ following: userId }),
-    ]);
-
-    res.json({
-      followers: followers.map((f) => f.follower),
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getFollowersUseCase.execute({
+      userId,
+      currentUserId: req.userId, // Optional, for enrichment
+      page: parseInt(req.query.page) || 1,
+      limit: Math.min(parseInt(req.query.limit) || 20, 100),
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get followers error:', error);
-    res.status(500).json({ message: 'Error fetching followers' });
+    next(error);
   }
 };
 
-exports.getFollowing = async (req, res) => {
+/**
+ * Get users being followed
+ * GET /api/users/:userId/following
+ */
+exports.getFollowing = async (req, res, next) => {
   try {
+    const getFollowingUseCase = req.container.resolve('getFollowingUseCase');
+
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
-    const skip = (page - 1) * limit;
-
-    const [following, total] = await Promise.all([
-      Follow.find({ follower: userId })
-        .populate('following', 'username profile.displayName profile.avatar')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Follow.countDocuments({ follower: userId }),
-    ]);
-
-    res.json({
-      following: following.map((f) => f.following),
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getFollowingUseCase.execute({
+      userId,
+      currentUserId: req.userId, // Optional, for enrichment
+      page: parseInt(req.query.page) || 1,
+      limit: Math.min(parseInt(req.query.limit) || 20, 100),
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get following error:', error);
-    res.status(500).json({ message: 'Error fetching following' });
+    next(error);
   }
 };
 
-exports.getUserBlogs = async (req, res) => {
+/**
+ * Get user's blogs
+ * GET /api/users/:userId/blogs
+ */
+exports.getUserBlogs = async (req, res, next) => {
   try {
+    const getBlogsListUseCase = req.container.resolve('getBlogsListUseCase');
+
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 10, 100);
-    const skip = (page - 1) * limit;
+    const isOwnProfile = req.userId === userId;
 
     // Only show published blogs for other users
-    const isOwnProfile = req.userId === userId;
-    const statusFilter = isOwnProfile
-      ? { author: userId }
-      : { author: userId, status: 'published' };
-
-    const [blogs, total] = await Promise.all([
-      Blog.find(statusFilter)
-        .populate('category', 'name slug')
-        .select('title slug excerpt featuredImage stats status publishedAt createdAt')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Blog.countDocuments(statusFilter),
-    ]);
-
-    res.json({
-      blogs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
+    const result = await getBlogsListUseCase.execute({
+      authorId: userId,
+      status: isOwnProfile ? undefined : 'published',
+      page: req.query.page,
+      limit: req.query.limit,
+      sort: 'createdAt',
+      order: 'desc',
     });
+
+    res.json(result);
   } catch (error) {
-    console.error('Get user blogs error:', error);
-    res.status(500).json({ message: 'Error fetching user blogs' });
+    next(error);
   }
 };
